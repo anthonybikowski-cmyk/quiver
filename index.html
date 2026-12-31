@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Quiver</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<meta name="claude:search" content="Quiver is a tap puzzle game. A large board is packed with a hundred or more thin, winding slate arrows and a few gold ones worth double points; tap one and it slides off the board in the direction it points. Tapping an arrow that is blocked by another costs one of three lives and takes the bonus off a gold arrow, and clearing every arrow wins the level. A timer and quick streaks earn extra points, and a counter always shows how many arrows can move. Pinch or scroll to zoom and drag to move around. White board over a big archery target. Similar to Arrows, arrow escape, arrow maze and tap-away puzzle games.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Figtree:wght@600;800&display=swap">
+<style>
+:root{--ink:#14233f;--red:#e5303c}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+html,body{height:100%;overscroll-behavior:none}
+body{margin:0;color-scheme:light;color:var(--ink);font:600 16px/1.4 Figtree,system-ui,sans-serif;overflow:hidden;
+ background:radial-gradient(circle at 50% 51%,#ffcb2e 0 33vh,var(--red) 33.1vh 46vh,#fff 46.1vh 47.5vh,#3f9fe0 47.6vh 53vh,#6cc3f5 53.1vh)}
+#app{height:100%;touch-action:none;max-width:760px;margin:auto;padding:8px;display:flex;flex-direction:column;gap:7px}
+dialog header{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#bar>div{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0 8px}
+#can{background:#ffcb2e;border-radius:7px;padding:1px 7px;margin-right:4px}
+#fast{color:#b3202b}#time{font-variant-numeric:tabular-nums}
+#bar{position:relative;z-index:2;padding:4px 12px 5px;background:#fff;border-radius:12px;box-shadow:0 3px 0 #14233f55;font-size:calc(15px*var(--fit,1));font-weight:800;white-space:nowrap}
+#score{font:400 calc(21px*var(--fit,1))/1 "Bowlby One",Figtree,sans-serif}
+h2{font:400 calc(28px*var(--fit,1))/1.05 "Bowlby One",Figtree,sans-serif;margin:0}
+.row{display:flex;gap:6px;align-items:center}
+#hearts{gap:3px;justify-content:flex-end}
+#hearts svg{width:23px;height:23px;fill:var(--red);stroke:#fff;stroke-width:2;transition:transform .3s,fill .3s}
+#hearts svg.off{fill:#14233f44;transform:scale(.8)}
+#stage{flex:1;touch-action:none;user-select:none;-webkit-user-select:none;cursor:pointer;border-radius:20px;outline-offset:2px}
+#stage:focus-visible{outline:3px solid var(--ink)}
+canvas{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:1}
+footer{position:relative;z-index:2;min-height:46px;display:flex;justify-content:center;align-items:center}
+button{flex:none;white-space:nowrap;font:800 calc(15px*var(--fit,1))/1 Figtree,system-ui,sans-serif;color:var(--ink);background:#fff;border:0;border-radius:11px;min-height:40px;padding:0 var(--pad,12px);box-shadow:0 4px 0 #14233f55;cursor:pointer;touch-action:manipulation}
+button:active{transform:translateY(3px);box-shadow:0 1px 0 #14233f55}
+button:disabled{opacity:.55;cursor:default}
+button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+.go{background:var(--ink);color:#fff;padding:0 22px}
+#tools{flex-wrap:wrap;justify-content:center}
+#end{display:none;gap:14px;background:#fff;border-radius:12px;padding:3px 4px 3px 14px;box-shadow:0 5px 0 #14233f55}
+#end b{font:400 calc(16px*var(--fit,1))/1.1 "Bowlby One",Figtree,sans-serif;display:block}
+#end p{margin:1px 0 0;font-size:calc(14px*var(--fit,1));line-height:1.2}
+#sound{padding:0 9px}#sound svg{display:block;width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+#sound[aria-pressed=true] .no,#sound[aria-pressed=false] .yes{display:none}
+#total{margin:-6px 0 6px}#sync{margin:0 0 14px;font-size:14px}
+.over #end{display:flex}.over #tools{display:none}
+dialog{border:0;border-radius:20px;background:#fff;color:var(--ink);width:min(540px,calc(100% - 32px));max-height:86%;padding:20px;overflow:auto}
+dialog::backdrop{background:#0c1a33aa}
+dialog header{margin-bottom:16px}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(52px,1fr));gap:9px}
+#grid button{padding:0;min-height:58px;font-size:calc(18px*var(--fit,1));background:#d6edfb;box-shadow:none}
+#grid button.done{background:#ffcb2e}
+#grid button.cur{outline:3px solid var(--ink)}
+#grid svg{width:11px;height:11px;fill:var(--red);margin:5px 1px 0}
+#live{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="cv" aria-hidden="true"></canvas>
+<div id="app">
+  <div id="bar"><div><span id="info">Level 1</span><span id="score" aria-label="Points">0</span><span id="hearts" class="row" role="img" aria-label="3 lives"></span></div><div><span><b id="can"></b> <span id="left"></span></span><span id="fast"></span><span id="time" aria-label="Time">0:00</span></div></div>
+  <div id="stage" tabindex="0" role="application" aria-label="Arrow board. Left and right keys choose an arrow, Enter releases it, plus and minus zoom."></div>
+  <footer>
+    <div id="tools" class="row"><button id="restart">Restart</button><button id="hint">Hint</button><button id="fit" disabled>Zoom out</button><button id="levels">Levels</button><button id="sound" aria-pressed="true" aria-label="Sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 9.500h3.500L12 5.500v13L7.500 14.500H4z"/><path class="yes" d="M15.500 9a4.200 4.200 0 0 1 0 6M18 6.300a8 8 0 0 1 0 11.400"/><path class="no" d="M16 9.500l5 5M21 9.500l-5 5"/></svg></button></div>
+    <div id="end" class="row"><div><b id="et"></b><p id="ep"></p></div><button id="go" class="go">Next</button></div>
+  </footer>
+  <div id="live" aria-live="polite"></div>
+</div>
+<dialog id="dlg" aria-labelledby="dt"><header><h2 id="dt">Quiver levels</h2><button id="close" class="go">Close</button></header><p id="total"></p><p id="sync">Progress is saved in this browser on this device.</p><div id="grid"></div></dialog>
+
+<script id="engine">
+// ---- Level engine: no page access here, so it can be tested on its own ----
+// Directions: 0 up, 1 right, 2 down, 3 left
+const DX=[0,1,0,-1], DY=[-1,0,1,0], EMPTY=-1, OUTSIDE=-2;
+
+function rng(a){return()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+
+// Every fifth level is cut to a shape. u and v run from -1 to 1 across the board.
+const SHAPES=[
+  (u,v)=>u*u+v*v<=1.08,                                              // circle
+  (u,v)=>{const a=u*1.15,b=.25-v*1.2;return(a*a+b*b-1)**3-a*a*b*b*b<=.02}, // heart
+  (u,v)=>Math.abs(u)+Math.abs(v)<=1.12];                             // diamond
+
+// Difficulty knobs: board size and longest arrow for level n.
+function plan(n){
+  const w=[16,19,22][n-1]||Math.min(31,25+((n-4)/6|0)),h=[27,32,37][n-1]||Math.min(52,42+((n-4)/4|0));
+  return {w,h,shape:n%5===0?SHAPES[(n/5-1)%SHAPES.length]:null};
+}
+
+// Look along an arrow's flight path. Returns null if clear, or {gap, hit}.
+function blocker(L,g,a){
+  const h=a.cells[a.cells.length-1];let x=h%L.w,y=h/L.w|0;
+  for(let gap=0;;gap++){
+    x+=DX[a.d];y+=DY[a.d];
+    if(x<0||y<0||x>=L.w||y>=L.h)return null;
+    const v=g[y*L.w+x];if(v>=0)return {gap,hit:v};
+  }
+}
+
+// Taking an arrow away never blocks another, so clearing greedily settles it.
+function solvable(L){
+  const g=L.g.slice();let rest=L.arrows.map((_,i)=>i);
+  while(rest.length){
+    const stay=rest.filter(i=>{if(blocker(L,g,L.arrows[i]))return true;L.arrows[i].cells.forEach(c=>g[c]=EMPTY);return false});
+    if(stay.length===rest.length)return false;
+    rest=stay;
+  }
+  return true;
+}
+
+// Build backwards: each new arrow must have a clear way out past the ones already
+// there, so removing them newest first always works.
+function pack(P,r){
+  const {w,h}=P,L={w,h,arrows:[],g:new Int16Array(w*h).fill(EMPTY)},g=L.g;
+  if(P.shape)for(let i=0;i<g.length;i++)if(!P.shape(((i%w)+.5)/w*2-1,((i/w|0)+.5)/h*2-1))g[i]=OUTSIDE;
+  const at=(x,y)=>x<0||y<0||x>=w||y>=h?OUTSIDE:g[y*w+x];
+  const room=(x,y)=>{let c=0;for(let d=0;d<4;d++)if(at(x+DX[d],y+DY[d])===EMPTY)c++;return c};
+  for(;;){
+    // Heads can only go where the way out is clear: walk in from each edge until something is hit
+    const c=[];
+    for(let d=0;d<4;d++)for(let q=0;q<(d%2?h:w);q++){
+      let x=d===1?w-1:d===3?0:q,y=d===2?h-1:d===0?0:q;
+      for(let n=0;x>=0&&y>=0&&x<w&&y<h&&at(x,y)<0;n++,x-=DX[d],y-=DY[d])
+        if(at(x,y)===EMPTY&&at(x-DX[d],y-DY[d])===EMPTY)c.push([x,y,d,n]);
+    }
+    if(!c.length)break;
+    // Favour heads deep in the board, so later arrows cross their way out
+    let p=c[r()*c.length|0];for(let k=0;k<2;k++){const q=c[r()*c.length|0];if(q[3]>p[3])p=q}
+    const [x,y,d]=p,id=L.arrows.length,straight=r()*1.8,
+      want=r()<.07?14+(r()*24|0):2+(r()**1.5*9|0); // mostly short, with some long winders
+    const lane=(a,b)=>d%2?b===y&&(a-x)*DX[d]>0:a===x&&(b-y)*DY[d]>0;
+    const cells=[y*w+x];g[y*w+x]=id;
+    let cx=x-DX[d],cy=y-DY[d],back=(d+2)%4;cells.push(cy*w+cx);g[cy*w+cx]=id;
+    while(cells.length<want){
+      const o=[];
+      for(let k=0;k<4;k++){const a=cx+DX[k],b=cy+DY[k];if(at(a,b)===EMPTY&&!lane(a,b))o.push([k,room(a,b)+(k===back?-straight:0)+r()*1.6])}
+      if(!o.length)break;
+      o.sort((s,t)=>s[1]-t[1]);back=o[0][0];cx+=DX[back];cy+=DY[back];cells.push(cy*w+cx);g[cy*w+cx]=id;
+    }
+    L.arrows.push({d,cells:cells.reverse()}); // tail first, head last
+  }
+  // Tuck extra arrows into pockets that had no clear way out, pointing wherever keeps the board solvable
+  for(let i=0;i<g.length;i++)for(let d=r()*4|0,k=0;k<4&&g[i]===EMPTY;k++,d=(d+1)%4){
+    let x=i%w-DX[d],y=(i/w|0)-DY[d];if(at(x,y)!==EMPTY)continue;
+    const id=L.arrows.length,cells=[i],want=2+(r()*8|0);
+    while(at(x,y)===EMPTY&&cells.length<want){
+      g[y*w+x]=id;g[i]=id;cells.push(y*w+x);
+      const o=[0,1,2,3].filter(q=>at(x+DX[q],y+DY[q])===EMPTY);if(!o.length)break;
+      const q=o[r()*o.length|0];x+=DX[q];y+=DY[q];
+    }
+    L.arrows.push({d,cells:cells.reverse()});
+    if(!solvable(L)){L.arrows.pop();cells.forEach(c=>g[c]=EMPTY)}
+  }
+  // Fill leftover gaps by growing tails into them where that keeps the board solvable
+  for(let again=true;again;){
+    again=false;
+    for(let i=0;i<g.length;i++)if(g[i]===EMPTY)for(let k=0;k<4;k++){
+      const id=at(i%w+DX[k],(i/w|0)+DY[k]);if(id<0)continue;
+      const a=L.arrows[id];if(a.cells[0]!==i+DX[k]+DY[k]*w||a.cells.length>44)continue;
+      a.cells.unshift(i);g[i]=id;
+      const b=blocker(L,g,a);
+      if((!b||b.hit!==id)&&solvable(L)){again=true;break}
+      a.cells.shift();g[i]=EMPTY;
+    }
+  }
+  return L;
+}
+
+// Level n is always the same board for everyone.
+function makeLevel(n){
+  const P=plan(n);let best=null,bs=-1e9;
+  for(let i=0;i<8;i++){
+    const L=pack(P,rng(n*7919+i*104729+17));
+    const gaps=L.g.reduce((s,v)=>s+(v===EMPTY),0),free=L.arrows.filter(a=>!blocker(L,L.g,a)).length;
+    const v=-gaps/L.g.length*4-free/L.arrows.length;
+    if(v>bs){bs=v;best=L}
+  }
+  // Turn easy arrows around when that leaves them blocked and the board still solvable
+  const r=rng(n*31+5),easy=()=>best.arrows.filter(a=>!blocker(best,best.g,a));
+  for(let pass=0;pass<3;pass++)for(const a of easy().map(a=>[r(),a]).sort((p,q)=>p[0]-q[0]).map(p=>p[1])){
+    if(easy().length<=Math.max(3,6-n/10))break;
+    const was=[a.cells,a.d],c=a.cells.slice().reverse(),q=c.length,step=c[q-1]-c[q-2];
+    a.cells=c;a.d=[0,1,2,3].find(d=>DX[d]+DY[d]*best.w===step);
+    if(!blocker(best,best.g,a)||!solvable(best))[a.cells,a.d]=was;
+  }
+  // Bonus arrows: peel the board a layer at a time, then pick from the most deeply buried quarter
+  {
+    const g=best.g.slice(),order=[];let rest=best.arrows.map((_,i)=>i);
+    while(rest.length){
+      const out=rest.filter(i=>!blocker(best,g,best.arrows[i]));
+      out.forEach(i=>best.arrows[i].cells.forEach(c=>g[c]=EMPTY));
+      order.push(...out);rest=rest.filter(i=>!out.includes(i));
+    }
+    const deep=order.slice(-Math.ceil(order.length/4)),want=Math.round(order.length*.08);
+    for(let k=0;k<want;k++)best.arrows[deep.splice(r()*deep.length|0,1)[0]].bonus=true;
+  }
+  best.n=n;best.inside=[];best.g.forEach((v,i)=>{if(v!==OUTSIDE)best.inside.push(i)});
+  return best;
+}
+</script>
+
+<script>
+{
+const $=i=>document.getElementById(i), still=matchMedia('(prefers-reduced-motion:reduce)');
+const INK='#4a5872', GOLD='#ee9a0c', RED='#e5303c', LIVES=3, HEART_BONUS=250;
+const fmt=n=>n.toLocaleString('en-US');
+const HEART='<path d="M12 21S2.500 14.600 2.500 8.300C2.500 5 5 3 7.500 3 9.600 3 11.200 4.100 12 5.700 12.800 4.100 14.400 3 16.500 3 19 3 21.500 5 21.500 8.300 21.500 14.600 12 21 12 21Z"/>';
+// A phone set to very large text scales every font on the page and would push the controls
+// off screen. Measure that, and let the controls grow by a tenth at most. Paragraphs still grow fully.
+function fitText(){
+  const p=document.createElement('span');p.textContent='X';p.style.cssText='position:absolute;visibility:hidden;font:100px/1 sans-serif';
+  document.body.append(p);const k=p.offsetHeight/100||1;p.remove();
+  document.documentElement.style.setProperty('--fit',Math.min(1,1.1/k));
+  document.documentElement.style.setProperty('--pad',k>1.1?'8px':'12px');
+}
+fitText();
+const KEY='quiver-v1';
+let save={best:{},pts:{},at:1,sound:true};
+try{save=Object.assign(save,JSON.parse(localStorage.getItem(KEY))||{})}catch{}
+// A link ending in #save=... brings progress from another address. Only whole numbers are taken, and the better result wins
+try{
+  const m=/^#save=(.+)/.exec(location.hash);
+  if(m){
+    const d=JSON.parse(atob(decodeURIComponent(m[1]))),num=(v,hi)=>Math.max(0,Math.min(hi,Math.floor(+v)||0)),top=o=>Math.max(0,...Object.keys(o).map(Number));
+    const ahead=top(d.best||{})>=top(save.best);
+    for(const [k,hi] of [['best',3],['pts',1e6]])for(const n in d[k])if(/^\d{1,4}$/.test(n))save[k][n]=Math.max(save[k][n]||0,num(d[k][n],hi));
+    if(ahead){
+      save.at=num(d.at,9999)||1;const c=d.cur,ids=l=>Array.isArray(l)?l.map(i=>num(i,999)):[];
+      if(c&&c.v===3)save.cur={v:3,n:num(c.n,9999),gone:ids(c.gone),lost:ids(c.lost),lives:num(c.lives,3),refills:num(c.refills,99),time:c.time===undefined?undefined:num(c.time,1e6),speed:num(c.speed,1e6)};
+    }
+    localStorage.setItem('quiver-v1',JSON.stringify(save));history.replaceState(null,'',location.pathname);
+  }
+}catch{}
+const store=()=>{try{localStorage.setItem(KEY,JSON.stringify(save))}catch{}};
+const resume=()=>{const c=save.cur,n=save.at||1;load(n,c?.v===3&&c.n===n?c:null)};
+
+
+let L,g,gone,lost=new Set(),lives,refills=0,over=null,moving=[],shake={},press=-1,pick=-1,tip=-1,bits=[],flash=new Set(),jolt=0,raf=0,last=0;
+let S=20,ox=0,oy=0,vw=0,vh=0;
+// View: zoom 1 fits the whole board; the white card stays put and
+// only what is inside it moves. cx, cy is the board point at the middle of the card
+let zoom=1,cx=0,cy=0,fit=20,box={left:0,top:0,width:1,height:1},card=box;
+const MAXZ=()=>Math.max(1,64/fit);
+const cv=$('cv'),X=cv.getContext('2d'),stage=$('stage');
+
+// ---- Sound ----
+let ac=null;
+function wake(){try{ac??=new AudioContext();if(ac.state==='suspended')ac.resume().catch(()=>{})}catch{}}
+function tone(f,to,len,vol,type='triangle',at=0){
+  if(!save.sound||!ac)return;
+  const o=ac.createOscillator(),v=ac.createGain(),t=ac.currentTime+at;
+  o.type=type;o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(to,t+len);
+  v.gain.setValueAtTime(vol,t);v.gain.exponentialRampToValueAtTime(.0001,t+len);
+  o.connect(v).connect(ac.destination);o.start(t);o.stop(t+len);
+}
+
+// ---- Game ----
+// Each crash strips the bonus from one gold arrow; lost holds those
+const gold=i=>!!L.arrows[i].bonus&&!lost.has(i), ink=i=>gold(i)?GOLD:INK;
+const worth=i=>L.arrows[i].cells.length*10*(gold(i)?2:1);
+function dull(i){
+  const left=L.arrows.map((_,k)=>k).filter(k=>gold(k)&&!gone.has(k));if(!left.length)return;
+  const k=gold(i)?i:left[Math.random()*left.length|0];
+  lost.add(k);flash.add(k);shake[k]=.7; // flashes red as it loses its bonus
+}
+const remaining=()=>L.arrows.length-gone.size;
+// The clock starts on the first touch and stops while the page is hidden or a dialog is open.
+// Arrows freed within QUICK seconds of the last one build a streak; finishing under PAR pays per second
+const QUICK=3, PAR=3, SECOND=10;
+let time=0,speed=0,streak=0,lastAt=-9,running=false,stamp=0;
+const clock=t=>`${t/60|0}:${String(Math.floor(t%60)).padStart(2,'0')}`;
+function tick(){
+  const now=performance.now();if(running&&!over&&!document.hidden&&!$('dlg').open)time+=(now-stamp)/1000;stamp=now;
+  if(streak&&time-lastAt>QUICK)streak=0;
+  $('time').textContent=clock(time);$('fast').textContent=streak?`Fast ×${streak}`:'';
+}
+const timeBonus=()=>refills?0:Math.max(0,Math.round(L.arrows.length*PAR-time))*SECOND;
+const movable=()=>L.arrows.reduce((n,a,i)=>n+(!gone.has(i)&&!blocker(L,g,a)),0);
+// Hearts and time only count at the end if the hearts were never refilled
+const hearts=()=>refills?0:lives;
+const score=()=>[...gone].reduce((t,i)=>t+worth(i),speed+(over==='won'?hearts()*HEART_BONUS+timeBonus():0));
+function load(n,was){
+  if(!L||L.n!==n){L=makeLevel(n);trace()}
+  zoom=1;cx=L.w/2;cy=L.h/2;
+  save.at=n;store();
+  g=L.g.slice();const real=l=>(l||[]).filter(i=>L.arrows[i]);
+  gone=new Set(real(was?.gone));lost=new Set(real(was?.lost));lives=was?.lives??LIVES;refills=was?.refills||0;
+  // Boards begun before there was a clock count as played at par
+  time=was?.time??gone.size*PAR;speed=was?.speed||0;streak=0;lastAt=-9;running=false;
+  gone.forEach(i=>L.arrows[i].cells.forEach(c=>g[c]=EMPTY));
+  over=null;keep();moving=[];shake={};press=pick=tip=-1;bits=[];flash=new Set();jolt=0;
+  document.body.classList.remove('over');layout();hud();
+  if(!remaining())finish(true);else if(lives<=0)finish(false);
+}
+function hud(){
+  const k=remaining();
+  $('info').textContent=`Level ${L.n}`;$('left').textContent=`${k} left`;$('can').textContent=`${movable()} can move`;tick();$('score').textContent=fmt(score());
+  $('hearts').innerHTML=[0,1,2].map(i=>`<svg viewBox="0 0 24 24" class="${i<lives?'':'off'}">${HEART}</svg>`).join('');
+  $('hearts').setAttribute('aria-label',`${lives} ${lives===1?'life':'lives'}`);
+}
+function release(i){
+  if(over||i<0||gone.has(i)||moving.some(m=>m.i===i))return;
+  tick();running=true;
+  const a=L.arrows[i],b=blocker(L,g,a);tip=-1;
+  if(!b){
+    // Its squares free up at once, so quick taps on the next arrow count
+    if(time-lastAt<=QUICK)speed+=5*Math.min(5,++streak);lastAt=time;
+    gone.add(i);a.cells.forEach(c=>g[c]=EMPTY);moving.push({i,t:0});
+    if(gold(i))[880,1175,1568].forEach((f,k)=>tone(f,f,.18,.09,'triangle',.06+k*.06));
+    const p=1+gone.size/L.arrows.length;tone(330*p,760*p,.2,.1);
+    if(!remaining())finish(true);
+  }else{
+    lives--;streak=0;lastAt=-9;dull(i);moving.push({i,t:0,gap:b.gap,hit:b.hit});
+    $('live').textContent=`Blocked. ${lives} lives left.`;
+    if(navigator.vibrate)try{navigator.vibrate(60)}catch{}
+    tone(170,70,.28,.2,'square',.09);
+    if(lives<=0)finish(false);
+  }
+  keep();hud();kick();
+}
+// A big board takes a while, so remember a half-finished one
+function keep(){save.cur=over==='won'?null:{v:3,n:L.n,gone:[...gone],lost:[...lost],lives,refills,time,speed};store()}
+function finish(won){
+  over=won?'won':'lost';press=pick=-1;keep();
+  let top=0;
+  if(won){save.best[L.n]=Math.max(save.best[L.n]||0,hearts());top=save.pts[L.n]||0;save.pts[L.n]=Math.max(top,score());store();
+    [523,659,784,1047].forEach((f,i)=>tone(f,f,.35,.12,'triangle',.25+i*.09));
+    if(!still.matches)for(let i=0;i<50;i++){const t=Math.random()*6.28,v=3+Math.random()*10;bits.push({x:0,y:0,vx:Math.cos(t)*v,vy:Math.sin(t)*v-4,l:1.3,r:.1+Math.random()*.16,c:['#ffcb2e',RED,'#1473c8','#14233f'][i%4]})}}
+  $('et').textContent=won?(hearts()===LIVES?'Perfect!':'Board clear!'):'Out of lives';
+  $('ep').textContent=won?`${clock(time)}${timeBonus()?`, +${fmt(timeBonus())} for time`:''}${top&&score()>top?', new best!':''}`:`${remaining()} to go, board saved`;
+  $('go').textContent=won?'Next':'Keep going';
+  $('live').textContent=$('et').textContent;
+  document.body.classList.add('over');kick();
+}
+// Carry on with the same board after running out of lives
+function refill(){lives=LIVES;refills++;over=null;stamp=performance.now();document.body.classList.remove('over');keep();hud();kick()}
+function hint(){
+  if(over)return;
+  const f=L.arrows.findIndex((a,i)=>!gone.has(i)&&!blocker(L,g,a));
+  if(f>=0){
+    tip=f;const h=L.arrows[f].cells.at(-1),x=h%L.w+.5,y=(h/L.w|0)+.5;
+    if(Math.abs(x-cx)*S>card.width/2-30||Math.abs(y-cy)*S>card.height/2-30){cx=x;cy=y}
+    place();
+  }
+}
+
+// ---- Drawing ----
+function layout(){
+  const d=Math.min(3,devicePixelRatio||1);box=stage.getBoundingClientRect();
+  vw=innerWidth;vh=innerHeight;cv.width=vw*d;cv.height=vh*d;if(L)place();
+}
+function place(){
+  fit=Math.min(box.width/(L.w+1),(box.height-6)/(L.h+1),62);
+  const w=fit*(L.w+1),h=box.height-6;
+  card={left:box.left+(box.width-w)/2,top:box.top,width:w,height:h};
+  zoom=Math.max(1,Math.min(MAXZ(),zoom));S=fit*zoom;
+  // Centre the maze on any axis where it all fits, so fully zoomed out it cannot be dragged
+  const hx=w/2/S-.5,hy=h/2/S-.5;
+  cx=2*hx>L.w-.01?L.w/2:Math.max(hx,Math.min(L.w-hx,cx));cy=2*hy>L.h-.01?L.h/2:Math.max(hy,Math.min(L.h-hy,cy));
+  ox=card.left+w/2-cx*S;oy=card.top+h/2-cy*S;
+  $('fit').disabled=zoom<1.01;kick();
+}
+// Zoom while keeping the board point under (px,py) in place
+function zoomAt(px,py,z){
+  const bx=(px-ox)/S,by=(py-oy)/S;zoom=Math.max(1,Math.min(MAXZ(),z));S=fit*zoom;
+  cx=bx-(px-card.left-card.width/2)/S;cy=by-(py-card.top-card.height/2)/S;place();
+}
+function kick(){if(!raf){last=performance.now();raf=requestAnimationFrame(frame)}}
+function frame(now){
+  raf=0;const dt=Math.max(0,Math.min(.1,(now-last)/1000));last=now;
+  for(const m of moving){
+    const before=m.t;m.t+=dt;
+    if(m.gap===undefined){m.off=(18*m.t+110*m.t*m.t)*Math.max(1,26/S);m.end=still.matches?m.t>.05:m.off>L.arrows[m.i].cells.length+Math.max(vw,vh)/S+2}
+    else{
+      // Dash up to the blocker, knock it, slide back
+      const reach=m.gap+.35,go=.07+m.gap*.018,back=.24;
+      if(before<go&&m.t>=go){shake[m.hit]=.3;jolt=.25}
+      m.off=m.t<go?reach*m.t/go:reach*Math.max(0,1-(m.t-go)/back);m.end=m.t>go+back+.25;
+    }
+  }
+  moving=moving.filter(m=>!m.end);
+  for(const k in shake)if((shake[k]-=dt)<=0)delete shake[k];
+  jolt=Math.max(0,jolt-dt);
+  for(const b of bits){b.x+=b.vx*dt;b.y+=b.vy*dt;b.vy+=16*dt;b.l-=dt}
+  bits=bits.filter(b=>b.l>0);
+  draw(now);
+  if((moving.length||bits.length||jolt||Object.keys(shake).length||(tip>=0&&!still.matches))&&!raf)raf=requestAnimationFrame(frame);
+}
+// Point at distance t along an arrow: its own bends first, then straight out
+function along(a,t){
+  const n=a.cells.length-1,P=i=>[a.cells[i]%L.w,a.cells[i]/L.w|0];
+  if(t>=n){const [x,y]=P(n);return[x+DX[a.d]*(t-n),y+DY[a.d]*(t-n)]}
+  const i=t|0,[x,y]=P(i),[u,v]=P(i+1),f=t-i;return[x+(u-x)*f,y+(v-y)*f];
+}
+// Outlines in board units, traced once per level so big boards stay quick to redraw
+let shafts=[],heads=[],plateP=null;
+const TIP=[[-.1,-.23],[.32,0],[-.1,.23]];
+function trace(){
+  shafts=L.arrows.map(a=>{const p=new Path2D();a.cells.forEach((c,i)=>p[i?'lineTo':'moveTo'](c%L.w+.5,(c/L.w|0)+.5));return p});
+  heads=L.arrows.map(a=>{const p=new Path2D(),h=a.cells.at(-1),t=(a.d-1)*Math.PI/2,c=Math.cos(t),s=Math.sin(t);
+    TIP.forEach(([x,y],i)=>p[i?'lineTo':'moveTo'](h%L.w+.5+x*c-y*s,(h/L.w|0)+.5+x*s+y*c));p.closePath();return p});
+  plateP=new Path2D();
+  for(let y=0;y<L.h;y++){let a=-1;for(let x=0;x<=L.w;x++){const f=x<L.w&&L.g[y*L.w+x]!==OUTSIDE;if(f&&a<0)a=x;if(!f&&a>=0){plateP.rect(a,y,x-a,1);a=-1}}}
+}
+function rest(i,col,wide,jx=0){
+  X.save();X.translate(ox+jx,oy);X.scale(S,S);X.strokeStyle=X.fillStyle=col;X.lineCap=X.lineJoin='round';
+  X.lineWidth=wide;X.stroke(shafts[i]);X.lineWidth=wide*.5;X.stroke(heads[i]);X.fill(heads[i]);X.restore();
+}
+function arrow(a,off,col,wide,jx=0){
+  const n=a.cells.length-1,px=p=>[ox+(p[0]+.5)*S+jx,oy+(p[1]+.5)*S],pts=[along(a,off)];
+  for(let i=Math.floor(off)+1;i<Math.min(n,off+n);i++)pts.push(along(a,i));
+  if(off>0&&off<n)pts.push(along(a,n));
+  const end=along(a,off+n);pts.push(end);
+  X.strokeStyle=X.fillStyle=col;X.lineWidth=S*wide;X.lineCap=X.lineJoin='round';
+  X.beginPath();pts.forEach((p,i)=>X[i?'lineTo':'moveTo'](...px(p)));X.stroke();
+  const [hx,hy]=px(end);X.save();X.translate(hx,hy);X.rotate((a.d-1)*Math.PI/2);
+  X.beginPath();X.moveTo(-S*.1,-S*.23);X.lineTo(S*.32,0);X.lineTo(-S*.1,S*.23);X.closePath();X.lineWidth=S*(wide*.5);X.stroke();X.fill();X.restore();
+}
+function draw(now){
+  const d=Math.min(3,devicePixelRatio||1);X.setTransform(d,0,0,d,0,0);X.clearRect(0,0,vw,vh);
+  // The card itself never moves. Shaped levels sit on a pale card so their outline shows.
+  const slab=dy=>{X.beginPath();X.roundRect(card.left,card.top+dy,card.width,card.height,16)},shaped=L.inside.length<L.w*L.h;
+  X.fillStyle='#14233f33';slab(4);X.fill();X.fillStyle=shaped?'#cfe4f3':'#ffffff';slab(0);X.fill();
+  X.save();
+  // Fully zoomed out, arrows fly right off across the target; zoomed in, the card is a window
+  if(zoom>1.01){slab(0);X.clip()}
+  if(jolt&&!still.matches)X.translate(Math.sin(now/16)*jolt*22,0);
+  if(shaped){X.save();X.translate(ox,oy);X.scale(S,S);X.fillStyle=X.strokeStyle='#ffffff';X.lineJoin='round';X.lineWidth=.6;X.fill(plateP);X.stroke(plateP);X.restore()}
+  X.fillStyle='#c9d6e4';X.beginPath();
+  for(const i of L.inside)if(g[i]<0){const q=S*.14;X.rect(ox+(i%L.w+.5)*S-q/2,oy+((i/L.w|0)+.5)*S-q/2,q,q)}
+  X.fill();
+  const mv=new Map(moving.map(m=>[m.i,m])),glow=(i,o)=>{if(i>=0&&!gone.has(i)&&!mv.has(i))rest(i,`rgb(120,200,248,${o})`,Math.max(.7,9/S))};
+  glow(press,1);glow(pick,1);glow(tip,still.matches?1:.65+.35*Math.sin(now/150));
+  L.arrows.forEach((a,i)=>{
+    if(gone.has(i)||mv.has(i))return;
+    rest(i,flash.has(i)&&shake[i]?RED:ink(i),shake[i]?.26:gold(i)?.2:.145,shake[i]&&!still.matches?Math.sin(now/14)*Math.max(2,S*.12):0);
+  });
+  for(const m of moving)arrow(L.arrows[m.i],still.matches&&m.gap===undefined?0:m.off||0,m.gap===undefined?ink(m.i):RED,m.gap===undefined?.17:.28);
+  X.restore();
+  for(const b of bits){X.fillStyle=b.c;X.beginPath();X.arc(vw/2+b.x*30,box.top+box.height/2+b.y*30,b.r*30*Math.min(1,b.l*2),0,7);X.fill()}
+}
+
+// ---- Input: press lights an arrow up and lifting releases it. Dragging pans, two fingers pinch,
+// and neither ever counts as a tap ----
+function find(e){
+  const x=(e.clientX-ox)/S-.5,y=(e.clientY-oy)/S-.5;let best=-1,bd=Math.max(.72,13/S);
+  L.arrows.forEach((a,i)=>{
+    if(gone.has(i))return;
+    for(let k=1;k<a.cells.length;k++){
+      const ax=a.cells[k-1]%L.w,ay=a.cells[k-1]/L.w|0,bx=a.cells[k]%L.w,by=a.cells[k]/L.w|0;
+      const t=Math.max(0,Math.min(1,(x-ax)*(bx-ax)+(y-ay)*(by-ay))),q=Math.hypot(x-ax-(bx-ax)*t,y-ay-(by-ay)*t);
+      if(q<bd){bd=q;best=i}
+    }
+  });
+  return best;
+}
+const fingers=new Map();let from=null,dragged=false,pinch=null;
+const grip=()=>{const [a,b]=[...fingers.values()];return{x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.max(20,Math.hypot(a.x-b.x,a.y-b.y))}};
+stage.addEventListener('pointerdown',e=>{
+  if(e.button)return;wake();if(!over&&!running){tick();running=true}
+  // Never trust an old position: a tap read a few pixels off could cost a heart
+  const b=stage.getBoundingClientRect();if(b.top!==box.top||b.left!==box.left||b.width!==box.width||b.height!==box.height)layout();
+  try{stage.setPointerCapture(e.pointerId)}catch{}
+  fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});pick=-1;
+  if(fingers.size===1){from={x:e.clientX,y:e.clientY};dragged=false;press=over?-1:find(e)}
+  else{press=-1;dragged=true;pinch=fingers.size===2?grip():null}
+  kick();
+});
+stage.addEventListener('pointermove',e=>{
+  const f=fingers.get(e.pointerId);if(!f)return;
+  const dx=e.clientX-f.x,dy=e.clientY-f.y;
+  if(fingers.size===1&&!dragged){if(Math.hypot(e.clientX-from.x,e.clientY-from.y)<9)return;dragged=true;press=-1}
+  f.x=e.clientX;f.y=e.clientY;
+  if(fingers.size===1){cx-=dx/S;cy-=dy/S;place()}
+  else if(pinch&&fingers.size===2){
+    const q=grip();cx-=(q.x-pinch.x)/S;cy-=(q.y-pinch.y)/S;place();zoomAt(q.x,q.y,zoom*q.d/pinch.d);pinch=q;
+  }
+});
+const lift=e=>{
+  if(!fingers.delete(e.pointerId))return;
+  pinch=fingers.size===2?grip():null;
+  const i=press;press=-1;if(e.type==='pointerup'&&!dragged)release(i);kick();
+};
+stage.addEventListener('pointerup',lift);stage.addEventListener('pointercancel',lift);
+stage.addEventListener('wheel',e=>{e.preventDefault();zoomAt(e.clientX,e.clientY,zoom*Math.exp(-e.deltaY*(e.ctrlKey?.012:.0025)))},{passive:false});
+// Safari's own page zoom would fight the pinch
+for(const t of ['gesturestart','gesturechange'])document.addEventListener(t,e=>e.preventDefault());
+stage.addEventListener('keydown',e=>{
+  if('+=-0'.includes(e.key)){const z=e.key==='0'?1:zoom*(e.key==='-'?1/1.4:1.4);zoomAt(card.left+card.width/2,card.top+card.height/2,z);return}
+  if(over)return;
+  const step={ArrowRight:1,ArrowDown:1,ArrowLeft:-1,ArrowUp:-1}[e.key],n=L.arrows.length;
+  if(step){e.preventDefault();do pick=(pick+step+n)%n;while(gone.has(pick));kick()}
+  else if((e.key==='Enter'||e.key===' ')&&pick>=0){e.preventDefault();wake();const i=pick;release(i);if(gone.has(i))pick=-1}
+});
+$('restart').onclick=()=>load(L.n);$('fit').onclick=()=>{zoom=1;place()};$('hint').onclick=hint;
+$('go').onclick=()=>over==='won'?load(L.n+1):refill();
+const snd=()=>{$('sound').setAttribute('aria-pressed',save.sound)};
+$('sound').onclick=()=>{save.sound=!save.sound;store();snd();wake()};
+$('levels').onclick=()=>{
+  const top=Math.max(0,...Object.keys(save.best).map(Number))+1,n=Math.ceil(top/10)*10+10;
+  $('grid').innerHTML=Array.from({length:n},(_,i)=>{const k=i+1,done=k in save.best,b=+save.best[k]||0;
+    return `<button data-n="${k}" class="${done?'done':''} ${k===L.n?'cur':''}" ${k>top?'disabled':''} aria-label="Level ${k}${done?`, cleared with ${b} hearts`:k>top?', locked':''}">${k}${b?'<br>'+`<svg viewBox="0 0 24 24" aria-hidden="true">${HEART}</svg>`.repeat(b):''}</button>`}).join('');
+  $('total').textContent=`${fmt(Object.values(save.pts).reduce((a,b)=>a+(+b||0),0))} points in total. Gold arrows are worth double, but every crash takes the bonus off one. Free arrows within ${QUICK} seconds of each other for a speed streak. Each heart left adds ${HEART_BONUS} and each second under the target time adds ${SECOND}, unless you ran out of hearts.`;
+  tick();$('dlg').showModal();
+};
+$('grid').onclick=e=>{const b=e.target.closest('button');if(b&&!b.disabled){$('dlg').close();load(+b.dataset.n)}};
+$('close').onclick=()=>$('dlg').close();$('dlg').onclose=()=>{stamp=performance.now()};
+setInterval(tick,250);
+document.addEventListener('visibilitychange',()=>{if(document.hidden){const h=performance.now();if(running&&!over&&!$('dlg').open)time+=(h-stamp)/1000;if(L)keep()}stamp=performance.now()});
+
+// ---- Start, picking up a level in progress if the page was updated mid-game ----
+const hot=window.claude?.hot;
+hot?.snapshot?.(()=>L?{v:3,n:L.n,gone:[...gone],lost:[...lost],lives,refills,time,speed}:{});
+const start=d=>{snd();d?.v===3?load(d.n,d):resume();const ro=new ResizeObserver(layout);ro.observe(stage);addEventListener('resize',()=>{fitText();layout()})};
+hot?.ready?hot.ready(start):start(hot?.data??{});
+}
+</script>
+</body>
+</html>
