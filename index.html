@@ -6,7 +6,6 @@
 <meta name="robots" content="noindex">
 <link rel="icon" href="icon.png">
 <link rel="apple-touch-icon" href="icon.png">
-<meta name="claude:search" content="Quiver is a tap puzzle game. A large board is packed with a hundred or more thin, winding slate arrows and a few gold ones worth double points; tap one and it slides off the board in the direction it points. Tapping an arrow that is blocked by another costs one of three lives and takes the bonus off a gold arrow, and clearing every arrow wins the level. A timer and quick streaks earn extra points, and a counter always shows how many arrows can move. Pinch or scroll to zoom and drag to move around. White board over a big archery target. Similar to Arrows, arrow escape, arrow maze and tap-away puzzle games.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Figtree:wght@600;800&display=swap">
 <style>
@@ -53,6 +52,7 @@ dialog header{margin-bottom:16px}
 #grid button.done{background:#ffcb2e}
 #grid button.cur{outline:3px solid var(--ink)}
 #grid svg{width:11px;height:11px;fill:var(--red);margin:5px 1px 0}
+#mv .row{flex-wrap:wrap;margin:16px 0 0}#take{border-radius:11px;padding:13px 22px;font:800 calc(15px*var(--fit,1))/1 Figtree,system-ui,sans-serif;text-decoration:none}
 #live{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -69,6 +69,7 @@ dialog header{margin-bottom:16px}
   <div id="live" aria-live="polite"></div>
 </div>
 <dialog id="dlg" aria-labelledby="dt"><header><h2 id="dt">Quiver levels</h2><button id="close" class="go">Close</button></header><p id="total"></p><p id="sync">Progress is saved in this browser on this device.</p><div id="grid"></div></dialog>
+<dialog id="mv" aria-labelledby="mt"><header><h2 id="mt">Quiver has a new home</h2></header><p>Your levels, points and half-finished board come with you. Play there from now on.</p><p class="row"><a id="take" class="go" target="_blank" rel="noopener">Take me there</a><button id="later">Not now</button></p></dialog>
 
 <script id="engine">
 // ---- Level engine: no page access here, so it can be tested on its own ----
@@ -224,7 +225,7 @@ try{
   const m=/^#save=(.+)/.exec(location.hash);
   if(m){
     const d=JSON.parse(atob(decodeURIComponent(m[1]))),num=(v,hi)=>Math.max(0,Math.min(hi,Math.floor(+v)||0)),top=o=>Math.max(0,...Object.keys(o).map(Number));
-    const ahead=top(d.best||{})>=top(save.best);
+    const mine=top(save.best),theirs=top(d.best||{}),ahead=theirs>mine||theirs===mine&&!((save.cur?.gone||[]).length);
     for(const [k,hi] of [['best',3],['pts',1e6]])for(const n in d[k])if(/^\d{1,4}$/.test(n))save[k][n]=Math.max(save[k][n]||0,num(d[k][n],hi));
     if(ahead){
       save.at=num(d.at,9999)||1;const c=d.cur,ids=l=>Array.isArray(l)?l.map(i=>num(i,999)):[];
@@ -272,7 +273,7 @@ const QUICK=3, PAR=3, SECOND=10;
 let time=0,speed=0,streak=0,lastAt=-9,running=false,stamp=0;
 const clock=t=>`${t/60|0}:${String(Math.floor(t%60)).padStart(2,'0')}`;
 function tick(){
-  const now=performance.now();if(running&&!over&&!document.hidden&&!$('dlg').open)time+=(now-stamp)/1000;stamp=now;
+  const now=performance.now();if(running&&!over&&!document.hidden&&!document.querySelector('dialog[open]'))time+=(now-stamp)/1000;stamp=now;
   if(streak&&time-lastAt>QUICK)streak=0;
   $('time').textContent=clock(time);$('fast').textContent=streak?`Fast ×${streak}`:'';
 }
@@ -508,7 +509,17 @@ $('levels').onclick=()=>{
 $('grid').onclick=e=>{const b=e.target.closest('button');if(b&&!b.disabled){$('dlg').close();load(+b.dataset.n)}};
 $('close').onclick=()=>$('dlg').close();$('dlg').onclose=()=>{stamp=performance.now()};
 setInterval(tick,250);
-document.addEventListener('visibilitychange',()=>{if(document.hidden){const h=performance.now();if(running&&!over&&!$('dlg').open)time+=(h-stamp)/1000;if(L)keep()}stamp=performance.now()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){const h=performance.now();if(running&&!over&&!document.querySelector('dialog[open]'))time+=(h-stamp)/1000;if(L)keep()}stamp=performance.now()});
+
+// ---- The game now lives at HOME. Any other copy offers to take the player there with their progress ----
+const HOME='https://anthonybikowski-cmyk.github.io/quiver/';
+if(location.host!==new URL(HOME).host){
+  const pack=()=>{if(L)keep();const {best,pts,at,cur}=save;$('take').href=HOME+'#save='+encodeURIComponent(btoa(JSON.stringify({best,pts,at,cur})))};
+  // Refreshed at the moment of the tap, so it always carries the latest score
+  for(const t of ['pointerdown','click'])$('take').addEventListener(t,pack);
+  $('later').onclick=()=>$('mv').close();$('mv').onclose=()=>{stamp=performance.now()};
+  setTimeout(()=>{pack();$('mv').showModal()},400);
+}
 
 // ---- Start, picking up a level in progress if the page was updated mid-game ----
 const hot=window.claude?.hot;
